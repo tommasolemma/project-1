@@ -1,0 +1,42 @@
+name: Post-NASDAQ Portfolio Brief
+
+on:
+  schedule:
+    # Runs at 20:20 UTC and 21:20 UTC Mon-Fri (covers both US EDT and EST);
+    # generate_brief.py skips the non-matching hour and US market holidays.
+    - cron: "20 20,21 * * 1-5"
+  workflow_dispatch: {} # Enables manual 1-click runs anytime
+
+permissions:
+  contents: write
+
+jobs:
+  build-brief:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install --upgrade yfinance exchange-calendars google-genai
+
+      - name: Generate portfolio HTML brief
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # Manual triggers force execution regardless of market hour/holiday
+          FORCE_RUN: ${{ github.event_name == 'workflow_dispatch' }}
+        run: python generate_brief.py
+
+      - name: Commit and push index.html
+        run: |
+          if [ -f index.html ]; then
+            git config user.name "Portfolio Brief Bot"
+            git config user.email "bot@users.noreply.github.com"
+            git add index.html
+            git diff --quiet && git diff --staged --quiet || (git commit -m "Update post-NASDAQ portfolio brief" && git push)
+          fi
